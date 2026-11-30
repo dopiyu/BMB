@@ -458,3 +458,13 @@ svg.body .lab.sel text { font-weight: 700; }
 .saved-card .btn .ic { width: 18px; height: 18px; }
 .wk-name { font-family: var(--display); font-weight: 800; font-size: 28px; text-transform: uppercase; line-height: 1.1; padding: 6px 10px; margin-top: 2px; }
 .wk-name::placeholder { color: var(--muted); opacity: .7; }
+
+/* ---------- v6: WhatsApp community ---------- */
+.topbar { align-items: center; gap: 10px; }
+.wa-btn { margin-right: auto; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 12px; border-radius: 14px; background: #1FA855; color: #fff; font-weight: 700; font-size: 14px; text-decoration: none; min-width: 0; }
+.wa-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wa-btn .ic { width: 22px; height: 22px; flex: none; }
+.wa-btn.compact { width: 44px; padding: 0; justify-content: center; }
+.wa-btn.compact span { display: none; }
+.btn.wa { background: #1FA855; border-color: #1FA855; color: #fff; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.wa .ic { width: 20px; height: 20px; }
