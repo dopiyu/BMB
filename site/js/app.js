@@ -71,15 +71,12 @@ function toggleTheme() {
   applyTheme(); render();
 }
 prefersDark.addEventListener?.('change', () => { applyTheme(); render(); });
-// WhatsApp community: the button shows its label until someone taps it once, then shrinks to an icon.
+// WhatsApp community: a square icon button next to the light/dark toggle.
 const COMMUNITY_URL = 'https://chat.whatsapp.com/GhT3zwN4cigCqLQqej2sye';
-const waTapped = () => { try { return localStorage.getItem('bmb-wa-tapped') === '1'; } catch { return false; } };
-const waBtn = (where) => `<a class="wa-btn${waTapped() ? ' compact' : ''}" href="${COMMUNITY_URL}" target="_blank" rel="noopener" data-wa="${where}" aria-label="Join our WhatsApp community" title="Join our WhatsApp community">${ic('chat')}<span>Join our WhatsApp community</span></a>`;
+const waBtn = (where) => `<a class="wa-btn" href="${COMMUNITY_URL}" target="_blank" rel="noopener" data-wa="${where}" aria-label="Join our WhatsApp community" title="Join our WhatsApp community">${ic('chat')}</a>`;
 document.addEventListener('click', (e) => {
   const a = e.target.closest?.('[data-wa]'); if (!a) return;
-  try { localStorage.setItem('bmb-wa-tapped', '1'); } catch {}
   (window.dataLayer = window.dataLayer || []).push({ event: 'community_click', click_location: a.dataset.wa });
-  setTimeout(render, 300);
 });
 const themeBtn = (wa = false) => `<div class="topbar">${wa ? waBtn('top') : ''}<button type="button" class="theme-btn" data-act="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} mode" title="Switch to ${isDark() ? 'light' : 'dark'} mode">${ic(isDark() ? 'sun' : 'moon')}</button></div>`;
 
