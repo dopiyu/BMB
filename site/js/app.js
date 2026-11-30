@@ -73,7 +73,15 @@ function toggleTheme() {
 prefersDark.addEventListener?.('change', () => { applyTheme(); render(); });
 // WhatsApp community: a square icon button next to the light/dark toggle.
 const COMMUNITY_URL = 'https://chat.whatsapp.com/GhT3zwN4cigCqLQqej2sye';
-const waBtn = (where) => `<a class="wa-btn" href="${COMMUNITY_URL}" target="_blank" rel="noopener" data-wa="${where}" aria-label="Join our WhatsApp community" title="Join our WhatsApp community">${ic('chat')}</a>`;
+// Soft pulsing glow for the first 10 seconds after the app opens signed in, then a still soft shadow.
+// Screens re-render often, so the animation is resumed from where it was using a negative delay.
+let waGlowStart = 0;
+const waGlow = () => {
+  if (!waGlowStart) waGlowStart = Date.now();
+  const t = (Date.now() - waGlowStart) / 1000;
+  return t < 10 ? ` glow" style="animation-delay:-${t.toFixed(2)}s` : '';
+};
+const waBtn = (where) => `<a class="wa-btn${where === 'top' ? waGlow() : ''}" href="${COMMUNITY_URL}" target="_blank" rel="noopener" data-wa="${where}" aria-label="Join our WhatsApp community" title="Join our WhatsApp community">${ic('chat')}</a>`;
 document.addEventListener('click', (e) => {
   const a = e.target.closest?.('[data-wa]'); if (!a) return;
   (window.dataLayer = window.dataLayer || []).push({ event: 'community_click', click_location: a.dataset.wa });
