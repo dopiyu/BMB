@@ -43,6 +43,7 @@ const ICON = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   dl: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/>',
+  chat: '<path d="M4.5 19.5l1.2-3.6A7.8 7.8 0 1 1 8.6 18.6z"/><path d="M9 10.5h6M9 13.5h4"/>',
   phone: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
   ai: '<path d="M12 3.5 13.9 9l5.6 1.9-5.6 1.9L12 18.5l-1.9-5.7L4.5 10.9 10.1 9z"/><path d="M18.5 3.5v3M17 5h3"/>',
   spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
@@ -70,7 +71,17 @@ function toggleTheme() {
   applyTheme(); render();
 }
 prefersDark.addEventListener?.('change', () => { applyTheme(); render(); });
-const themeBtn = () => `<div class="topbar"><button type="button" class="theme-btn" data-act="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} mode" title="Switch to ${isDark() ? 'light' : 'dark'} mode">${ic(isDark() ? 'sun' : 'moon')}</button></div>`;
+// WhatsApp community: the button shows its label until someone taps it once, then shrinks to an icon.
+const COMMUNITY_URL = 'https://chat.whatsapp.com/GhT3zwN4cigCqLQqej2sye';
+const waTapped = () => { try { return localStorage.getItem('bmb-wa-tapped') === '1'; } catch { return false; } };
+const waBtn = (where) => `<a class="wa-btn${waTapped() ? ' compact' : ''}" href="${COMMUNITY_URL}" target="_blank" rel="noopener" data-wa="${where}" aria-label="Join our WhatsApp community" title="Join our WhatsApp community">${ic('chat')}<span>Join our WhatsApp community</span></a>`;
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('[data-wa]'); if (!a) return;
+  try { localStorage.setItem('bmb-wa-tapped', '1'); } catch {}
+  (window.dataLayer = window.dataLayer || []).push({ event: 'community_click', click_location: a.dataset.wa });
+  setTimeout(render, 300);
+});
+const themeBtn = (wa = false) => `<div class="topbar">${wa ? waBtn('top') : ''}<button type="button" class="theme-btn" data-act="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} mode" title="Switch to ${isDark() ? 'light' : 'dark'} mode">${ic(isDark() ? 'sun' : 'moon')}</button></div>`;
 
 /* ---------- install (PWA) ---------- */
 let installPrompt = null;
@@ -223,7 +234,7 @@ function render() {
   navEl.hidden = false;
   renderNav();
   const view = { home: homeView, history: historyView, coach: coachView, progress: progressView, profile: profileView }[S.route] || homeView;
-  app.innerHTML = `<main class="page" id="page">${themeBtn()}${view()}</main>`;
+  app.innerHTML = `<main class="page" id="page">${themeBtn(true)}${view()}</main>`;
   renderSheet();
 }
 
@@ -737,6 +748,11 @@ function profileView() {
       <button type="button" class="btn small" data-act="export">Download backup</button>
       <label class="btn small file">Import backup<input type="file" id="imp" accept="application/json,.json" data-f="import"></label>
     </div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h3>Community and help</h3></div>
+    <p class="muted">Share progress, ask questions and get help from the group. Something not working? Post it there and we'll fix it.</p>
+    <a class="btn wa block" href="${COMMUNITY_URL}" target="_blank" rel="noopener" data-wa="profile">${ic('chat')} Join our WhatsApp community</a>
   </section>
   <button type="button" class="btn danger block" data-act="signout">Log out</button>
   <p class="fine center">Build My Bicep${isDemo ? ' · demo mode' : ''}</p>`;
