@@ -465,3 +465,12 @@ svg.body .lab.sel text { font-weight: 700; }
 .wa-btn .ic { width: 22px; height: 22px; }
 .btn.wa { background: #1FA855; border-color: #1FA855; color: #fff; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .btn.wa .ic { width: 20px; height: 20px; }
+
+/* WhatsApp button glow: soft shadow under it, pulsing 5 times (10s) after the app opens */
+.wa-btn { box-shadow: 0 4px 12px -2px rgba(37, 211, 102, .35); }
+.wa-btn.glow { animation: waGlow 2s ease-in-out 5; }
+@keyframes waGlow {
+  0%, 100% { box-shadow: 0 4px 12px -2px rgba(37, 211, 102, .35); }
+  50% { box-shadow: 0 6px 22px 2px rgba(37, 211, 102, .65); }
+}
+@media (prefers-reduced-motion: reduce) { .wa-btn.glow { animation: none; } }
