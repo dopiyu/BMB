@@ -474,3 +474,15 @@ svg.body .lab.sel text { font-weight: 700; }
   50% { box-shadow: 0 6px 22px 2px rgba(37, 211, 102, .65); }
 }
 @media (prefers-reduced-motion: reduce) { .wa-btn.glow { animation: none; } }
+
+/* ---------- v7: own entries (go easy on) and own exercises ---------- */
+.ob-own { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 16px; }
+.ob-own .row { gap: 8px; }
+.ob-own input { flex: 1; min-width: 0; }
+.own-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.own-chip { display: inline-flex; align-items: center; gap: 4px; padding: 6px 6px 6px 12px; border-radius: 999px; background: var(--accent-soft, rgba(232, 80, 26, .12)); font-size: 14px; font-weight: 600; }
+.own-chip button { width: 26px; height: 26px; border: 0; background: transparent; color: inherit; display: grid; place-items: center; border-radius: 50%; }
+.own-chip .ic { width: 14px; height: 14px; }
+.sheet-mine { display: flex; align-items: center; gap: 4px; }
+.sheet-mine .sheet-item { flex: 1; min-width: 0; }
+.sheet-mine .icon { flex: none; }

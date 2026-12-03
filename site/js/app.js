@@ -1,10 +1,9 @@
 import { createStore, isDemo } from './store.js';
 import {
   LIBRARY, TYPE_LABEL, MUSCLES, DEFAULT_PLAN, findEx, canon, musclesOf, kindOf, typeOf, classify,
-  coverage, volumeOf, setCount, setText, fmtKg, secsOf, historyOf, buildPlan, workoutMuscles, nextWorkoutId, clampRec, starterFor, PLAN_VERSION,
-} from './program.js';
+  coverage, volumeOf, setCount, setText, fmtKg, secsOf, historyOf, buildPlan, workoutMuscles, nextWorkoutId, clampRec, starterFor, PLAN_VERSION, setUserExercises, userExercises } from './program.js';
 import { bodySVG } from './bodymap.js';
-import { QUESTIONS, ONBOARDING_VERSION, answerLabel } from './onboarding.js';
+import { QUESTIONS, ONBOARDING_VERSION, answerLabel, answerText } from './onboarding.js';
 import { callCoach, COACH_ERRORS, PRESET_QUESTIONS, recSummary } from './coach.js';
 
 /* ---------- helpers ---------- */
@@ -540,8 +539,32 @@ function timeAgo(iso) {
 }
 
 /* ----- onboarding ----- */
+function addOwnEntry() {
+  const q = QUESTIONS[S.ob.step]; if (!q?.custom) return;
+  const el = document.getElementById('ob-own');
+  const t = ((el ? el.value : S.ob.ownDraft) || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (!t) return;
+  const list = S.ob.answers[q.custom] || [];
+  if (list.length >= 6) { toast('You can add up to 6.'); return; }
+  if (!list.some((x) => x.toLowerCase() === t.toLowerCase())) S.ob.answers[q.custom] = [...list, t];
+  S.ob.ownDraft = ''; render();
+  document.getElementById('ob-own')?.focus();
+}
+app.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter' && ev.target.dataset?.f === 'obown') { ev.preventDefault(); addOwnEntry(); }
+});
 function startOnboarding() {
   S.ob = { step: 0, answers: { ...(S.profile.onboarding?.answers || {}) }, enable: !coachOn() };
+}
+// Free-text entries for a question (e.g. "tennis elbow"). Saved only in this person's profile.
+function ownEntries(q) {
+  const own = S.ob.answers[q.custom] || [];
+  return `<div class="ob-own">
+    <label class="muted small" for="ob-own">${esc(q.customLabel || 'Add your own')}</label>
+    ${own.length ? `<div class="own-chips">${own.map((t, k) => `<span class="own-chip">${esc(t)}<button type="button" data-act="obRmOwn" data-k="${k}" aria-label="Remove ${esc(t)}">${ic('x')}</button></span>`).join('')}</div>` : ''}
+    <div class="row"><input id="ob-own" data-f="obown" maxlength="40" placeholder="${esc(q.customPlaceholder || '')}" value="${esc(S.ob.ownDraft || '')}" enterkeyhint="done" autocomplete="off"><button type="button" class="btn small" data-act="obAddOwn">Add</button></div>
+    <p class="fine">Only you can see what you add here.</p>
+  </div>`;
 }
 function onboardingView() {
   const ob = S.ob; const n = QUESTIONS.length; const forced = forcedOnboarding();
@@ -560,7 +583,8 @@ function onboardingView() {
         ${q.options.map((o) => `<button type="button" class="ob-opt${sel(o.value) ? ' on' : ''}" data-act="obPick" data-q="${q.id}" data-v="${esc(o.value)}" role="${q.type === 'multi' ? 'checkbox' : 'radio'}" aria-checked="${sel(o.value)}">
           <span class="ob-opt-txt"><b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span><span class="ob-tick">${sel(o.value) ? ic('check') : ''}</span></button>`).join('')}
       </div>
-      <button type="button" class="btn primary block" data-act="obNext" ${ok ? '' : 'disabled'}>${q.type === 'multi' && !(v || []).length ? 'Nothing, continue' : 'Continue'}</button>
+      ${q.custom ? ownEntries(q) : ''}
+      <button type="button" class="btn primary block" data-act="obNext" ${ok ? '' : 'disabled'}>${q.type === 'multi' && !(v || []).length && !(ob.answers[q.custom] || []).length ? 'Nothing, continue' : 'Continue'}</button>
     </section>`;
   }
   const p = buildPlan(ob.answers);
@@ -570,7 +594,7 @@ function onboardingView() {
     <h1 class="ob-title">${p.workouts.length} workouts, ${esc(answerLabel(QUESTIONS.find((q) => q.id === 'days'), ob.answers.days)).toLowerCase()} a week</h1>
     <p class="muted">Rotate through these in order. The app shows which one is next.</p>
     <div class="stack">${p.workouts.map((w) => `<div class="card ob-plan"><h3>${esc(w.name)}</h3><p class="muted small">${esc(workoutMuscles(w).join(' · '))}</p><ol>${w.exercises.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>`).join('')}</div>
-    <div class="card ob-ans">${QUESTIONS.map((q, k) => `<button type="button" class="ob-ans-row" data-act="obGo" data-k="${k}"><span class="muted small">${esc(q.title)}</span><b>${esc(answerLabel(q, ob.answers[q.id]) || 'Not answered')}</b></button>`).join('')}</div>
+    <div class="card ob-ans">${QUESTIONS.map((q, k) => `<button type="button" class="ob-ans-row" data-act="obGo" data-k="${k}"><span class="muted small">${esc(q.title)}</span><b>${esc(answerText(q, ob.answers) || 'Not answered')}</b></button>`).join('')}</div>
     ${coachOn() ? '' : `<label class="ob-coach"><input type="checkbox" id="ob-coach" data-f="obcoach" ${ob.enable ? 'checked' : ''}><span><b>Turn on AI Coach</b><small>Your answers and workout log are sent to our AI provider to set your targets and review each workout. Your name and email aren't sent.</small></span></label>`}
     <button type="button" class="btn primary block" data-act="obFinish" ${S.saving ? 'disabled' : ''}>${S.saving ? 'Saving…' : 'Start training'}</button>
   </section>`;
@@ -769,24 +793,38 @@ function renderSheet() {
   sheetEl.hidden = false;
   const have = new Set(S.draft.exercises.map((e) => canon(e.name)));
   const q = (S.sheet.q || '').toLowerCase();
-  const groups = { upper: 'Upper body', lower: 'Lower body', core: 'Core' };
-  const body = Object.entries(groups).map(([a, label]) => {
-    const items = LIBRARY.filter((e) => e.area === a && !have.has(e.name.toLowerCase()) && (!q || e.name.toLowerCase().includes(q)));
-    if (!items.length) return '';
-    return `<p class="sheet-group">${label}</p>${items.map((e) => `<button type="button" class="sheet-item" data-act="pick" data-n="${esc(e.name)}"><span>${esc(e.name)}</span><span class="muted small">${Object.entries(e.muscles).filter(([, w]) => w === 2).map(([m]) => MUSCLES[m].name).join(', ')}</span></button>`).join('')}`;
+  const cq = canon(q);
+  const match = (e) => !have.has(e.name.toLowerCase()) && (!q || e.name.toLowerCase().includes(q) || e.name.toLowerCase() === cq);
+  const mainOf = (e) => Object.entries(e.muscles).filter(([, w]) => w === 2).map(([m]) => MUSCLES[m].name).join(', ');
+  const item = (e) => `<button type="button" class="sheet-item" data-act="pick" data-n="${esc(e.name)}"><span>${esc(e.name)}</span><span class="muted small">${mainOf(e)}</span></button>`;
+  const mine = userExercises().filter(match);
+  const mineHtml = mine.length ? `<p class="sheet-group">Your exercises</p>${mine.map((e) => `<div class="sheet-mine">${item(e)}<button type="button" class="icon" data-act="rmMyEx" data-n="${esc(e.name)}" aria-label="Remove ${esc(e.name)} from your list">${ic('x')}</button></div>`).join('')}` : '';
+  const GROUPS = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs and glutes', 'Core'];
+  const groupOf = (e) => {
+    if (e.area === 'core') return 'Core';
+    if (e.area === 'lower') return 'Legs and glutes';
+    const m = Object.entries(e.muscles).find(([, w]) => w === 2)?.[0];
+    if (m === 'chest') return 'Chest';
+    if (['lats', 'mid-back', 'lower-back'].includes(m)) return 'Back';
+    if (['shoulders', 'rear-delts', 'traps'].includes(m)) return 'Shoulders';
+    return 'Arms';
+  };
+  const body = mineHtml + GROUPS.map((g) => {
+    const items = LIBRARY.filter((e) => groupOf(e) === g && match(e)).sort((a, b) => a.name.localeCompare(b.name));
+    return items.length ? `<p class="sheet-group">${g}</p>${items.map(item).join('')}` : '';
   }).join('');
   sheetEl.innerHTML = `<div class="scrim" data-act="closeSheet"></div>
   <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Add exercise">
     <div class="card-head"><h3>Add exercise</h3><button type="button" class="icon" data-act="closeSheet" aria-label="Close">${ic('x')}</button></div>
     <input id="sheet-q" data-f="sheetq" placeholder="Search or type a new exercise" value="${esc(S.sheet.q || '')}" autocomplete="off">
     <div class="sheet-list" id="sheet-list">${body || '<p class="muted">No match in the list.</p>'}</div>
-    ${q && !LIBRARY.some((e) => e.name.toLowerCase() === canon(q)) ? `<div class="custom">
-      <p class="muted small">Add “${esc(S.sheet.q)}” as</p>
+    ${q && !findEx(q) ? `<div class="custom">
+      <p class="muted small">Add “${esc(S.sheet.q.trim())}” to your exercises as</p>
       <div class="row wrap">
         <button type="button" class="btn small" data-act="custom" data-k="weight">Weight × reps</button>
         <button type="button" class="btn small" data-act="custom" data-k="bodyweight">Reps only</button>
         <button type="button" class="btn small" data-act="custom" data-k="time">Seconds</button>
-      </div></div>` : ''}
+      </div><p class="fine">Only you will see exercises you add.</p></div>` : ''}
   </div>`;
 }
 
@@ -804,7 +842,7 @@ function coachPayload(extra = {}) {
   return {
     today: today(),
     firstName: (S.user.displayName || '').split(' ')[0] || '',
-    onboarding: ans ? Object.fromEntries(QUESTIONS.map((q) => [q.id, answerLabel(q, ans[q.id])])) : null,
+    onboarding: ans ? Object.fromEntries(QUESTIONS.map((q) => [q.id, answerText(q, ans)])) : null,
     plan: { split: p.split, workouts: p.workouts.map((w) => ({ id: w.id, name: w.name, exercises: w.exercises })) },
     sessions: sorted().filter((s) => !isPartial(s)).slice(0, 10).map(compact),
     memory: c.memory || [],
@@ -959,6 +997,11 @@ app.addEventListener('click', async (ev) => {
       else S.ob.answers[q.id] = v;
       render(); return;
     }
+    case 'obAddOwn': addOwnEntry(); return;
+    case 'obRmOwn': {
+      const q = QUESTIONS[S.ob.step]; const list = [...(S.ob.answers[q.custom] || [])];
+      list.splice(+b.dataset.k, 1); S.ob.answers[q.custom] = list; render(); return;
+    }
     case 'obNext': S.ob.step = Math.min(QUESTIONS.length, S.ob.step + 1); render(); window.scrollTo({ top: 0 }); return;
     case 'obBack': S.ob.step = Math.max(0, S.ob.step - 1); render(); return;
     case 'obGo': S.ob.step = +b.dataset.k; render(); return;
@@ -1064,9 +1107,25 @@ sheetEl.addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
   if (act === 'closeSheet') { S.sheet = null; render(); return; }
+  if (act === 'rmMyEx') {
+    const n = b.dataset.n.toLowerCase();
+    const next = (S.profile.customExercises || []).filter((e) => e.name.toLowerCase() !== n);
+    S.profile = { ...S.profile, customExercises: next }; setUserExercises(next); renderSheet();
+    store.saveProfile({ customExercises: next }).then(() => toast('Removed from your list')).catch(() => toast('Couldn\'t remove. Try again.', 'bad'));
+    return;
+  }
   if (act === 'pick' || act === 'custom') {
-    const name = act === 'pick' ? b.dataset.n : S.sheet.q.trim();
+    const name = act === 'pick' ? b.dataset.n : S.sheet.q.trim().replace(/\s+/g, ' ').slice(0, 50);
     const kind = act === 'pick' ? findEx(name).kind : b.dataset.k;
+    if (act === 'custom') {
+      // Remember it in this person's own list so it shows up next time.
+      const list = S.profile.customExercises || [];
+      if (!list.some((e) => e.name.toLowerCase() === name.toLowerCase())) {
+        const next = [...list, { name, kind, addedAt: new Date().toISOString() }].slice(-60);
+        S.profile = { ...S.profile, customExercises: next }; setUserExercises(next);
+        store.saveProfile({ customExercises: next }).catch(() => {});
+      }
+    }
     S.draft.exercises.push(blankEx(name, kind));
     if (!S.draft.workoutId) { S.draft.workoutId = 'freestyle'; S.draft.workoutName = FREESTYLE.name; }
     S.draft.open = S.draft.exercises.length - 1;
@@ -1108,6 +1167,7 @@ app.addEventListener('change', async (ev) => {
     S.dateOpen = false; saveDraft(); render();
   }
   else if (f === 'obcoach') { S.ob.enable = t.checked; }
+  else if (f === 'obown') { S.ob.ownDraft = t.value; }
   else if (f === 'hpick' && t.value) { S.hist.anchor = S.hist.mode === 'month' ? `${t.value}-01` : t.value; render(); }
   else if (f === 'pfilter') { S.prog.filter = t.value; S.prog.sel = null; render(); }
   else if (f === 'import' && t.files?.[0]) {
@@ -1178,6 +1238,7 @@ function subscribe() {
   S.punsub = store.watchProfile((p) => {
     const first = !S.profileLoaded;
     S.profile = p || {}; S.profileLoaded = true;
+    setUserExercises(S.profile.customExercises);
     rerenderUnlessTyping(first);
   }, () => { S.profileLoaded = true; render(); });
 }
