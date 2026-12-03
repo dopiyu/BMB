@@ -2,7 +2,9 @@
 // Each answer is saved under profile.onboarding.answers[id] and sent to the AI Coach.
 // buildPlan() in program.js reads: goal, experience, days, place, length, limits.
 
-export const ONBOARDING_VERSION = 1;
+// Raise this when the questions or options change in a way existing users should see.
+// v2 (Dec 2026): 6-7 days, up to 3 hours, more 'go easy on' options, bigger library.
+export const ONBOARDING_VERSION = 2;
 
 export const QUESTIONS = [
   {

@@ -486,3 +486,7 @@ svg.body .lab.sel text { font-weight: 700; }
 .sheet-mine { display: flex; align-items: center; gap: 4px; }
 .sheet-mine .sheet-item { flex: 1; min-width: 0; }
 .sheet-mine .icon { flex: none; }
+
+/* ---------- v8: options-updated banner, training-days check ---------- */
+.pill.new { background: var(--accent); color: var(--accent-ink); margin-left: 6px; font-size: 11px; padding: 2px 8px; vertical-align: middle; }
+.card.freq .row { gap: 8px; }

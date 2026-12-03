@@ -303,6 +303,77 @@ function onboardingBanner() {
   return `<div class="banner info row-banner"><span><b>Get a plan made for you.</b> Answer 6 quick questions to unlock personalised workouts and AI Coach suggestions.</span><button type="button" class="btn small primary" data-act="go" data-r="onboarding">Start</button></div>`;
 }
 
+/* ----- "Workout options updated" banner for people who finished an older onboarding ----- */
+// Shown on Home for 72 hours from the first time they see it (tracked in their profile, so the
+// clock is the same on every device). Gone as soon as they redo the questions. Profile keeps an
+// "Update my answers" button with a "New options" tag until they do.
+const REASSESS_MS = 72 * 60 * 60 * 1000;
+const onOldOnboarding = () => {
+  const o = S.profile.onboarding;
+  return !!(S.profileLoaded && o?.done && (Number(o.version) || 1) < ONBOARDING_VERSION);
+};
+// True while the banner should show: old answers, and either not seen yet for this update or seen < 72h ago.
+function reassessActive() {
+  if (!onOldOnboarding()) return false;
+  const n = (S.profile.notices || {}).reassess || {};
+  if (n.version !== ONBOARDING_VERSION || !n.firstSeen) return true;
+  return Date.now() - Date.parse(n.firstSeen) <= REASSESS_MS;
+}
+function reassessBanner() {
+  if (!reassessActive()) return '';
+  const notices = S.profile.notices || {};
+  const n = notices.reassess || {};
+  // First time on Home for this update: start the 72-hour clock (an older update's clock doesn't count).
+  const fresh = n.version !== ONBOARDING_VERSION || !n.firstSeen;
+  if (fresh && !S.reassessMarked) {
+    S.reassessMarked = true;
+    const next = { ...notices, reassess: { version: ONBOARDING_VERSION, firstSeen: new Date().toISOString() } };
+    S.profile = { ...S.profile, notices: next };
+    store.saveProfile({ notices: next }).catch(() => {});
+  }
+  return `<div class="banner info row-banner reassess"><span><b>Workout options updated.</b> Now up to 7 days a week, workouts up to 3 hours, 80 exercises and more things to go easy on.</span><button type="button" class="btn small primary" data-act="go" data-r="onboarding">Re-do assessment</button></div>`;
+}
+
+/* ----- Training days check: compares the days they chose with how often they actually train ----- */
+// Looks at the last 14 days, or since they last answered the questions if that's more recent
+// (at least 7 days are needed). Counts each date with a workout once, partial ones included.
+// "more": at least 1 day a week above what they chose, with 4+ workout days in the window.
+// "less": they chose 3+ days but train 2 or more days a week fewer.
+function trainingFrequency() {
+  const chosen = Number(S.profile.onboarding?.answers?.days);
+  if (!chosen || !S.loaded) return null;
+  const t = today();
+  const answered = (S.profile.onboarding?.completedAt || '').slice(0, 10);
+  let from = addDays(t, -13);
+  if (answered && answered > from) from = answered;
+  const days = (parse(t) - parse(from)) / 864e5 + 1;
+  const firstEver = S.sessions.reduce((m, s) => (!m || s.date < m ? s.date : m), '');
+  if (days < 7 || !firstEver || firstEver > from) return { chosen, perWeek: null, dir: null };
+  const dates = new Set(S.sessions.filter((s) => s.date >= from && s.date <= t).map((s) => s.date));
+  const perWeek = Math.round((dates.size / (days / 7)) * 2) / 2;
+  let dir = null;
+  if (perWeek >= chosen + 1 && dates.size >= 4) dir = 'more';
+  else if (chosen >= 3 && perWeek <= chosen - 2) dir = 'less';
+  return { chosen, perWeek, dir };
+}
+function freqCard() {
+  const f = trainingFrequency(); if (!f?.dir) return '';
+  const n = (S.profile.notices || {}).freq;
+  const key = `${f.dir}-${f.chosen}`;
+  if (n && n.key === key && Date.now() < Date.parse(n.until)) return '';
+  if (reassessActive()) return ''; // the "options updated" banner already asks them
+  const pw = f.perWeek % 1 ? f.perWeek.toFixed(1) : String(f.perWeek);
+  const body = f.dir === 'more'
+    ? `Over the last two weeks you've trained about <b>${pw} days a week</b>, but your plan is set for <b>${f.chosen}</b>. Update your answers so your plan and AI Coach targets match how you actually train.`
+    : `Over the last two weeks you've trained about <b>${pw} days a week</b>, while your plan is set for <b>${f.chosen}</b>. That's fine. If this is your usual pace, setting fewer days gives you a plan that fits it better.`;
+  return `<section class="card freq">
+    <div class="card-head"><h3>${f.dir === 'more' ? 'You\'re training more than planned' : 'Does your plan still fit?'}</h3></div>
+    <p class="muted">${body}</p>
+    <div class="row wrap"><button type="button" class="btn small primary" data-act="go" data-r="onboarding">Update preferences</button>
+    <button type="button" class="btn small" data-act="freqLater" data-k="${key}">Not now</button></div>
+  </section>`;
+}
+
 function homeView() {
   if (S.loadErr) return errorCard();
   if (!S.loaded || !S.profileLoaded) return `<div class="empty">Loading your sessions…</div>`;
@@ -310,8 +381,8 @@ function homeView() {
   const first = (S.user.displayName || '').split(' ')[0] || 'there';
   const head = `<header class="top"><p class="eyebrow">${fLong(today())}</p><h1 class="h1">Hi, ${esc(first)}</h1></header>`;
   const doneToday = S.sessions.find((s) => s.date === today() && !isPartial(s));
-  if (doneToday && !d.editingId && !touched(d)) return head + onboardingBanner() + doneView(doneToday);
-  return head + onboardingBanner() + (d.workoutId ? workoutView() : chooser());
+  if (doneToday && !d.editingId && !touched(d)) return head + onboardingBanner() + reassessBanner() + doneView(doneToday);
+  return head + onboardingBanner() + reassessBanner() + (d.workoutId ? workoutView() : chooser());
 }
 
 const estMin = (n) => Math.max(20, n * 8);
@@ -487,7 +558,7 @@ function coachView() {
       <button type="button" class="btn primary block" data-act="enableCoach" ${S.coachBusy ? 'disabled' : ''}>${S.coachBusy ? 'Turning on…' : 'Enable AI Coach'}</button>
       <p class="fine on-hero-sub">When it's on, your workout log and onboarding answers are sent to our AI provider to create your review. Your name and email aren't sent. You can turn it off any time.</p>
     </section>
-    ${needsOnboarding() ? onboardingBanner() : ''}`;
+    ${needsOnboarding() ? onboardingBanner() : freqCard()}`;
   }
   const c = coach();
   const partials = sorted().filter((s) => isPartial(s) && s.date < today());
@@ -501,7 +572,7 @@ function coachView() {
     <p class="muted">${esc(label(s))}: ${(s.exercises || []).length} exercise${(s.exercises || []).length === 1 ? '' : 's'} saved, workout not finished.</p>
     <button type="button" class="btn primary" data-act="partialToCoach" data-id="${s.id}" ${busy ? 'disabled' : ''}>Update to AI Coach</button>
   </section>`).join('')}
-  ${needsOnboarding() ? onboardingBanner() : ''}
+  ${needsOnboarding() ? onboardingBanner() : freqCard()}
   ${S.coachErr ? `<div class="banner warn" role="alert">${esc(S.coachErr)}${S.coachErrDetail ? `<span class="err-detail">Details: ${esc(S.coachErrDetail)}</span>` : ''}</div>` : ''}
   ${busy && busy !== 'ask' ? `<section class="card thinking" aria-live="polite"><span class="pulse"></span><div><h3>AI Coach is reviewing your training…</h3><p class="muted">This usually takes 5 to 15 seconds.</p></div></section>` : ''}
   ${c.summary ? `<section class="card summary">
@@ -611,7 +682,7 @@ async function finishOnboarding() {
       plan: p,
       ...(enable && !c.enabled ? { coach: { ...c, enabled: true, consentAt: new Date().toISOString() } } : {}),
     });
-    S.profile = { ...S.profile, onboarding: { done: true, answers: ob.answers }, plan: p, ...(enable ? { coach: { ...c, enabled: true } } : {}) };
+    S.profile = { ...S.profile, onboarding: { done: true, version: ONBOARDING_VERSION, answers: ob.answers, completedAt: new Date().toISOString() }, plan: p, ...(enable ? { coach: { ...c, enabled: true } } : {}) };
     S.ob = null; S.saving = false;
     if (!S.draft.editingId && !S.draft.exercises.some((e) => e.saved)) { S.draft = newDraft(S.draft.date); clearDraft(); }
     location.hash = enable ? 'coach' : 'home'; S.route = enable ? 'coach' : 'home';
@@ -767,7 +838,7 @@ function profileView() {
   <section class="card">
     <div class="card-head"><h3>Training plan</h3><span class="muted small">${p.source === 'onboarding' ? 'Made from your answers' : 'Starter plan'}</span></div>
     <ul class="next-list">${p.workouts.map((w) => `<li><span>${esc(w.name)}</span><b>${w.exercises.length} exercises</b></li>`).join('')}</ul>
-    <button type="button" class="btn small" data-act="go" data-r="onboarding">${needsOnboarding() ? 'Complete onboarding' : 'Update my answers'}</button>
+    <button type="button" class="btn small" data-act="go" data-r="onboarding">${needsOnboarding() ? 'Complete onboarding' : 'Update my answers'}${onOldOnboarding() ? ' <span class="pill new">New options</span>' : ''}</button>
   </section>
   <section class="card">
     <div class="card-head"><h3>Your data</h3><span class="muted small">${S.sessions.length} sessions${first ? ` since ${fShort(first.date)}` : ''}</span></div>
@@ -848,6 +919,7 @@ function coachPayload(extra = {}) {
     memory: c.memory || [],
     previousSummary: c.summary || null,
     nextWorkoutHint: nextWorkoutId(p, S.sessions),
+    trainingFrequency: (() => { const f = trainingFrequency(); return f ? { chosenDaysPerWeek: f.chosen, actualDaysPerWeekLast2Weeks: f.perWeek, mismatch: f.dir } : null; })(),
     sessionsFull: S.sessions,
     ...extra,
   };
@@ -998,6 +1070,10 @@ app.addEventListener('click', async (ev) => {
       render(); return;
     }
     case 'obAddOwn': addOwnEntry(); return;
+    case 'freqLater': {
+      const notices = { ...(S.profile.notices || {}), freq: { key: b.dataset.k, until: new Date(Date.now() + 14 * 864e5).toISOString() } };
+      S.profile = { ...S.profile, notices }; store.saveProfile({ notices }).catch(() => {}); render(); return;
+    }
     case 'obRmOwn': {
       const q = QUESTIONS[S.ob.step]; const list = [...(S.ob.answers[q.custom] || [])];
       list.splice(+b.dataset.k, 1); S.ob.answers[q.custom] = list; render(); return;
